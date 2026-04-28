@@ -1,4 +1,7 @@
 from pathlib import Path
+import sqlite3
+
+import pytest
 
 from autoresearch.db import Store
 from autoresearch.models import Project
@@ -26,3 +29,18 @@ def test_register_and_get_project(tmp_path: Path):
 
     loaded = store.get_project("proj_1")
     assert loaded == project
+
+
+def test_store_enforces_project_relationships(tmp_path: Path):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+
+    with store.connect() as con:
+        with pytest.raises(sqlite3.IntegrityError):
+            con.execute(
+                """
+                INSERT INTO tasks (id, project_id, type, title, status)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                ("task_1", "missing_project", "coding", "Fix parser", "new"),
+            )

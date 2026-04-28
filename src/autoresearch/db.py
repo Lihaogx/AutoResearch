@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS projects (
 
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   type TEXT NOT NULL,
   title TEXT NOT NULL,
   status TEXT NOT NULL,
@@ -28,13 +28,13 @@ CREATE TABLE IF NOT EXISTS agents (
   id TEXT PRIMARY KEY,
   runner TEXT NOT NULL,
   status TEXT NOT NULL,
-  project_id TEXT
+  project_id TEXT REFERENCES projects(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS approvals (
   id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL,
-  task_id TEXT,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
   agent_id TEXT,
   risk TEXT NOT NULL,
   action TEXT NOT NULL,
@@ -48,8 +48,8 @@ CREATE TABLE IF NOT EXISTS approvals (
 
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  project_id TEXT,
-  task_id TEXT,
+  project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
   agent_id TEXT,
   type TEXT NOT NULL,
   payload TEXT NOT NULL,
@@ -58,8 +58,8 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE TABLE IF NOT EXISTS monitors (
   id TEXT PRIMARY KEY,
-  project_id TEXT NOT NULL,
-  task_id TEXT,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
   remote_profile TEXT,
   check_command TEXT,
   interval_seconds INTEGER NOT NULL,
@@ -79,6 +79,7 @@ class Store:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         con = sqlite3.connect(self.db_path)
         con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys = ON")
         return con
 
     def initialize(self) -> None:
@@ -87,7 +88,13 @@ class Store:
 
     def table_names(self) -> set[str]:
         with self.connect() as con:
-            rows = con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            rows = con.execute(
+                """
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                """
+            ).fetchall()
         return {row["name"] for row in rows}
 
     def upsert_project(self, project: Project) -> None:
