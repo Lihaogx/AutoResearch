@@ -276,6 +276,18 @@ class Store:
                 return _agent_from_row(row)
         return None
 
+    def assign_task_to_agent(self, task_id: str, agent_id: str, project_id: str) -> None:
+        with self.connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute(
+                "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                ("running", task_id),
+            )
+            con.execute(
+                "UPDATE agents SET status = ?, project_id = ? WHERE id = ?",
+                ("running", project_id, agent_id),
+            )
+
 
 def _project_from_row(row: sqlite3.Row) -> Project:
     return Project(id=row["id"], name=row["name"], path=row["path"], status=row["status"])

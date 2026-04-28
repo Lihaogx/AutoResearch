@@ -31,6 +31,5 @@ def assign_task(store: Store, task_id: str) -> Assignment:
     agent = store.find_idle_agent(task.project_id, task.type)
     if agent is None:
         raise ValueError(f"No idle agent for task type: {task.type}")
-    store.update_task_status(task.id, "running")
-    store.update_agent_status(agent.id, "running")
+    store.assign_task_to_agent(task.id, agent.id, task.project_id)
     return Assignment(task_id=task.id, agent_id=agent.id)
