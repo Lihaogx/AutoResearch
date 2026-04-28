@@ -107,3 +107,27 @@ def test_approval_mutations_report_unknown_id_cleanly(tmp_path: Path, argv: list
 
     with pytest.raises(SystemExit, match="Unknown approval: appr_missing"):
         main(["--db", str(db_path), *argv])
+
+
+def test_agent_cli_list_send_and_stop(tmp_path: Path, capsys):
+    from autoresearch.agents import register_agent
+    from autoresearch.db import Store
+
+    project_dir = tmp_path / "paper"
+    db_path = tmp_path / "control.sqlite"
+    assert main(["--db", str(db_path), "init-project", str(project_dir), "--name", "Paper"]) == 0
+    store = Store(db_path)
+    project = store.get_project_by_path(project_dir)
+    register_agent(store, "code_agent", "codex", ["coding"], project_id=project.id)
+
+    assert main(["--db", str(db_path), "agent", "list"]) == 0
+    assert main(["--db", str(db_path), "agent", "send", "code_agent", "--message", "Please inspect"]) == 0
+    assert main(["--db", str(db_path), "agent", "stop", "code_agent"]) == 0
+
+    output = capsys.readouterr().out
+    assert "code_agent\tidle\tcodex" in output
+    assert "Sent message to code_agent" in output
+    assert "Stopped code_agent" in output
+    inbox = project_dir / ".autoresearch" / "agents" / "code_agent" / "inbox.md"
+    assert "Please inspect" in inbox.read_text(encoding="utf-8")
+    assert store.get_agent("code_agent").status == "stopped"

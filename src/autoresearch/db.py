@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
-from autoresearch.models import Approval, Project, Task
+from autoresearch.models import Agent, Approval, Project, Task
 
 
 SCHEMA = """
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS agents (
   id TEXT PRIMARY KEY,
   runner TEXT NOT NULL,
   status TEXT NOT NULL,
-  project_id TEXT REFERENCES projects(id) ON DELETE SET NULL
+  project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  capabilities TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS approvals (
@@ -85,6 +87,7 @@ class Store:
     def initialize(self) -> None:
         with self.connect() as con:
             con.executescript(SCHEMA)
+            _ensure_column(con, "agents", "capabilities", "TEXT NOT NULL DEFAULT '[]'")
 
     def table_names(self) -> set[str]:
         with self.connect() as con:
@@ -229,6 +232,50 @@ class Store:
         with self.connect() as con:
             con.execute("UPDATE projects SET status = ? WHERE id = ?", (status, project_id))
 
+    def upsert_agent(self, agent: Agent, capabilities: list[str]) -> None:
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO agents (id, runner, status, project_id, capabilities)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  runner=excluded.runner,
+                  status=excluded.status,
+                  project_id=excluded.project_id,
+                  capabilities=excluded.capabilities
+                """,
+                (
+                    agent.id,
+                    agent.runner,
+                    agent.status,
+                    agent.project_id,
+                    json.dumps(capabilities),
+                ),
+            )
+
+    def get_agent(self, agent_id: str) -> Agent | None:
+        with self.connect() as con:
+            row = con.execute("SELECT * FROM agents WHERE id = ?", (agent_id,)).fetchone()
+        if row is None:
+            return None
+        return _agent_from_row(row)
+
+    def list_agents(self) -> list[Agent]:
+        with self.connect() as con:
+            rows = con.execute("SELECT * FROM agents ORDER BY id").fetchall()
+        return [_agent_from_row(row) for row in rows]
+
+    def find_idle_agent(self, project_id: str, capability: str) -> Agent | None:
+        with self.connect() as con:
+            rows = con.execute(
+                "SELECT * FROM agents WHERE status = ? AND (project_id = ? OR project_id IS NULL) ORDER BY id",
+                ("idle", project_id),
+            ).fetchall()
+        for row in rows:
+            if capability in json.loads(row["capabilities"] or "[]"):
+                return _agent_from_row(row)
+        return None
+
 
 def _project_from_row(row: sqlite3.Row) -> Project:
     return Project(id=row["id"], name=row["name"], path=row["path"], status=row["status"])
@@ -257,3 +304,19 @@ def _approval_from_row(row: sqlite3.Row) -> Approval:
         reason=row["reason"],
         status=row["status"],
     )
+
+
+def _agent_from_row(row: sqlite3.Row) -> Agent:
+    return Agent(
+        id=row["id"],
+        runner=row["runner"],
+        status=row["status"],
+        project_id=row["project_id"],
+    )
+
+
+def _ensure_column(con: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    rows = con.execute(f"PRAGMA table_info({table})").fetchall()
+    if any(row["name"] == column for row in rows):
+        return
+    con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")

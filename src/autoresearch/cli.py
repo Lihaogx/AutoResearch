@@ -48,6 +48,15 @@ def build_parser() -> argparse.ArgumentParser:
     approvals_reject.add_argument("approval_id")
     approvals_reject.add_argument("--reason", required=True)
 
+    agent = subparsers.add_parser("agent")
+    agent_subparsers = agent.add_subparsers(dest="agent_command", required=True)
+    agent_subparsers.add_parser("list")
+    agent_send = agent_subparsers.add_parser("send")
+    agent_send.add_argument("agent_id")
+    agent_send.add_argument("--message", required=True)
+    agent_stop = agent_subparsers.add_parser("stop")
+    agent_stop.add_argument("agent_id")
+
     return parser
 
 
@@ -105,6 +114,25 @@ def main(argv: list[str] | None = None) -> int:
             approval = _mutate_approval(lambda: reject(store, args.approval_id, args.reason))
             print(f"Rejected {approval.id}")
             return 0
+    if args.command == "agent":
+        if args.agent_command == "list":
+            for agent in store.list_agents():
+                print(f"{agent.id}\t{agent.status}\t{agent.runner}\t{agent.project_id or ''}")
+            return 0
+        if args.agent_command == "send":
+            agent = _require_agent(store, args.agent_id)
+            project = _project_for_agent(store, agent)
+            inbox = Path(project.path) / ".autoresearch" / "agents" / agent.id / "inbox.md"
+            inbox.parent.mkdir(parents=True, exist_ok=True)
+            with inbox.open("a", encoding="utf-8") as handle:
+                handle.write(f"\n{args.message}\n")
+            print(f"Sent message to {agent.id}")
+            return 0
+        if args.agent_command == "stop":
+            _require_agent(store, args.agent_id)
+            store.update_agent_status(args.agent_id, "stopped")
+            print(f"Stopped {args.agent_id}")
+            return 0
     return 0
 
 
@@ -120,6 +148,22 @@ def _require_approval(store: Store, approval_id: str):
     if approval is None:
         raise SystemExit(f"Unknown approval: {approval_id}")
     return approval
+
+
+def _require_agent(store: Store, agent_id: str):
+    agent = store.get_agent(agent_id)
+    if agent is None:
+        raise SystemExit(f"Unknown agent: {agent_id}")
+    return agent
+
+
+def _project_for_agent(store: Store, agent) -> Project:
+    if agent.project_id is None:
+        raise SystemExit(f"Agent has no project scope: {agent.id}")
+    project = store.get_project(agent.project_id)
+    if project is None:
+        raise SystemExit(f"Unknown project for agent: {agent.id}")
+    return project
 
 
 def _mutate_approval(action):
