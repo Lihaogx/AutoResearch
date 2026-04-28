@@ -24,7 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     init_project.add_argument("--name", required=True)
 
     status = subparsers.add_parser("status")
-    status.add_argument("--project")
+    status.add_argument("--project", required=True)
 
     task = subparsers.add_parser("task")
     task_subparsers = task.add_subparsers(dest="task_command", required=True)
@@ -48,9 +48,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Initialized project {project.name} ({project.id})")
         return 0
     if args.command == "status":
-        if args.project is None:
-            print("AutoResearch control plane")
-            return 0
         project = _require_project(store, args.project)
         text = render_project_status(
             project,
