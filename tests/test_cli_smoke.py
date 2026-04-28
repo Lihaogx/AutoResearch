@@ -93,3 +93,17 @@ def test_approvals_cli_flow(tmp_path: Path, capsys):
     assert "Install package" in output
     assert "Approved" in output
     assert "Rejected" in output
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["approvals", "approve", "appr_missing"],
+        ["approvals", "reject", "appr_missing", "--reason", "No"],
+    ],
+)
+def test_approval_mutations_report_unknown_id_cleanly(tmp_path: Path, argv: list[str]):
+    db_path = tmp_path / "control.sqlite"
+
+    with pytest.raises(SystemExit, match="Unknown approval: appr_missing"):
+        main(["--db", str(db_path), *argv])

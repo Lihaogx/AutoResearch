@@ -98,11 +98,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Reason: {approval.reason}")
             return 0
         if args.approvals_command == "approve":
-            approval = approve(store, args.approval_id)
+            approval = _mutate_approval(lambda: approve(store, args.approval_id))
             print(f"Approved {approval.id}")
             return 0
         if args.approvals_command == "reject":
-            approval = reject(store, args.approval_id, args.reason)
+            approval = _mutate_approval(lambda: reject(store, args.approval_id, args.reason))
             print(f"Rejected {approval.id}")
             return 0
     return 0
@@ -120,6 +120,13 @@ def _require_approval(store: Store, approval_id: str):
     if approval is None:
         raise SystemExit(f"Unknown approval: {approval_id}")
     return approval
+
+
+def _mutate_approval(action):
+    try:
+        return action()
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == "__main__":
