@@ -149,6 +149,13 @@ class Store:
             return None
         return _task_from_row(row)
 
+    def update_task_status(self, task_id: str, status: str) -> None:
+        with self.connect() as con:
+            con.execute(
+                "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (status, task_id),
+            )
+
     def list_tasks(self, project_id: str, statuses: tuple[str, ...] | None = None) -> list[Task]:
         query = "SELECT * FROM tasks WHERE project_id = ?"
         params: list[str] = [project_id]
@@ -213,6 +220,14 @@ class Store:
         if row is None:
             return None
         return _approval_from_row(row)
+
+    def update_agent_status(self, agent_id: str, status: str) -> None:
+        with self.connect() as con:
+            con.execute("UPDATE agents SET status = ? WHERE id = ?", (status, agent_id))
+
+    def update_project_status(self, project_id: str, status: str) -> None:
+        with self.connect() as con:
+            con.execute("UPDATE projects SET status = ? WHERE id = ?", (status, project_id))
 
 
 def _project_from_row(row: sqlite3.Row) -> Project:

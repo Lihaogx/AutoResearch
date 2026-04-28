@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 
 from autoresearch.db import Store
-from autoresearch.models import Project
+from autoresearch.models import Project, Task
 
 
 def test_store_initializes_schema(tmp_path: Path):
@@ -44,3 +44,18 @@ def test_store_enforces_project_relationships(tmp_path: Path):
                 """,
                 ("task_1", "missing_project", "coding", "Fix parser", "new"),
             )
+
+
+def test_status_update_helpers(tmp_path: Path):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    project = Project(id="proj_1", name="Example", path="/tmp/example")
+    store.upsert_project(project)
+    task = Task(id="task_1", project_id=project.id, type="coding", title="Fix parser")
+    store.upsert_task(task)
+
+    store.update_project_status(project.id, "paused")
+    store.update_task_status(task.id, "cancelled")
+
+    assert store.get_project(project.id).status == "paused"
+    assert store.get_task(task.id).status == "cancelled"
