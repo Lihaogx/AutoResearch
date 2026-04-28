@@ -44,7 +44,9 @@ def test_task_create_and_status_flow(tmp_path: Path, capsys):
         == 0
     )
     assert main(["--db", str(db_path), "status", "--project", str(project_dir)]) == 0
+    assert main(["--db", str(db_path), "task", "list", "--project", str(project_dir)]) == 0
 
     output = capsys.readouterr().out
     assert "Created task task_" in output
     assert "Fix parser" in output
+    assert "\tnew\tcoding\tFix parser" in output
