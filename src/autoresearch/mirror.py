@@ -45,6 +45,10 @@ def write_approval_mirrors(project: Project, approvals: list[Approval]) -> None:
 
     pending_root = root / "approvals" / "pending"
     pending_root.mkdir(parents=True, exist_ok=True)
+    pending_ids = {approval.id for approval in pending}
+    for stale in pending_root.glob("*.md"):
+        if stale.stem not in pending_ids:
+            stale.unlink()
     for approval in pending:
         (pending_root / f"{approval.id}.md").write_text(_render_approval_markdown(approval), encoding="utf-8")
 

@@ -4,6 +4,7 @@ from dataclasses import replace
 from uuid import uuid4
 
 from autoresearch.db import Store
+from autoresearch.mirror import write_approval_mirrors
 from autoresearch.models import Approval
 
 
@@ -31,6 +32,7 @@ def create_approval(
         status="pending",
     )
     store.upsert_approval(approval)
+    sync_approval_mirrors(store, project_id)
     return approval
 
 
@@ -38,6 +40,7 @@ def approve(store: Store, approval_id: str) -> Approval:
     approval = _require_approval(store, approval_id)
     updated = replace(approval, status="approved")
     store.upsert_approval(updated)
+    sync_approval_mirrors(store, updated.project_id)
     return updated
 
 
@@ -45,7 +48,15 @@ def reject(store: Store, approval_id: str, reason: str) -> Approval:
     approval = _require_approval(store, approval_id)
     updated = replace(approval, status="rejected", reason=reason)
     store.upsert_approval(updated)
+    sync_approval_mirrors(store, updated.project_id)
     return updated
+
+
+def sync_approval_mirrors(store: Store, project_id: str) -> None:
+    project = store.get_project(project_id)
+    if project is None:
+        return
+    write_approval_mirrors(project, store.list_approvals(project_id))
 
 
 def _require_approval(store: Store, approval_id: str) -> Approval:

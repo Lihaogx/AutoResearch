@@ -42,3 +42,32 @@ def test_approve_and_reject_change_status(tmp_path: Path):
     assert approve(store, approval.id).status == "approved"
     assert reject(store, approval.id, "Not needed").status == "rejected"
     assert store.get_approval(approval.id).reason == "Not needed"
+
+
+def test_approval_changes_sync_project_mirror(tmp_path: Path):
+    from autoresearch.project import init_project
+
+    project_dir = tmp_path / "paper"
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    project = init_project(project_dir, "Paper", store)
+
+    approval = create_approval(
+        store,
+        project_id=project.id,
+        task_id=None,
+        agent_id="code_agent",
+        risk="high",
+        action="install_dependency",
+        summary="Install package",
+    )
+
+    approvals_jsonl = project_dir / ".autoresearch" / "tasks" / "approvals.jsonl"
+    pending_md = project_dir / ".autoresearch" / "approvals" / "pending" / f"{approval.id}.md"
+    assert approval.id in approvals_jsonl.read_text(encoding="utf-8")
+    assert pending_md.exists()
+
+    approve(store, approval.id)
+
+    assert approval.id not in approvals_jsonl.read_text(encoding="utf-8")
+    assert not pending_md.exists()
