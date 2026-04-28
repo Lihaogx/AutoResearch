@@ -276,17 +276,37 @@ class Store:
                 return _agent_from_row(row)
         return None
 
-    def assign_task_to_agent(self, task_id: str, agent_id: str, project_id: str) -> None:
+    def claim_idle_agent_for_task(self, task: Task) -> Agent | None:
         with self.connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            con.execute(
-                "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                ("running", task_id),
-            )
-            con.execute(
-                "UPDATE agents SET status = ?, project_id = ? WHERE id = ?",
-                ("running", project_id, agent_id),
-            )
+            rows = con.execute(
+                "SELECT * FROM agents WHERE status = ? AND (project_id = ? OR project_id IS NULL) ORDER BY id",
+                ("idle", task.project_id),
+            ).fetchall()
+            for row in rows:
+                if task.type not in json.loads(row["capabilities"] or "[]"):
+                    continue
+                updated = con.execute(
+                    """
+                    UPDATE agents
+                    SET status = ?, project_id = ?
+                    WHERE id = ? AND status = ?
+                    """,
+                    ("running", task.project_id, row["id"], "idle"),
+                )
+                if updated.rowcount != 1:
+                    continue
+                con.execute(
+                    "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    ("running", task.id),
+                )
+                return Agent(
+                    id=row["id"],
+                    runner=row["runner"],
+                    status="running",
+                    project_id=task.project_id,
+                )
+        return None
 
 
 def _project_from_row(row: sqlite3.Row) -> Project:
