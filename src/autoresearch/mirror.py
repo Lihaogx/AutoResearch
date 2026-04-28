@@ -53,6 +53,24 @@ def write_approval_mirrors(project: Project, approvals: list[Approval]) -> None:
         (pending_root / f"{approval.id}.md").write_text(_render_approval_markdown(approval), encoding="utf-8")
 
 
+def write_task_mirrors(project: Project, tasks: list[Task]) -> None:
+    root = Path(project.path) / ".autoresearch" / "tasks"
+    open_tasks = [task for task in tasks if task.status not in {"succeeded", "failed", "cancelled"}]
+    done_tasks = [task for task in tasks if task.status in {"succeeded", "failed", "cancelled"}]
+    write_jsonl(root / "open.jsonl", [_task_to_dict(task) for task in open_tasks])
+    write_jsonl(root / "done.jsonl", [_task_to_dict(task) for task in done_tasks])
+
+
+def _task_to_dict(task: Task) -> dict[str, str]:
+    return {
+        "id": task.id,
+        "project_id": task.project_id,
+        "type": task.type,
+        "title": task.title,
+        "status": task.status,
+    }
+
+
 def _approval_to_dict(approval: Approval) -> dict[str, str | None]:
     return {
         "id": approval.id,

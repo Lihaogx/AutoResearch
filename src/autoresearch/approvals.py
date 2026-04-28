@@ -7,7 +7,10 @@ from uuid import uuid4
 from autoresearch.db import Store
 from autoresearch.mirror import write_approval_mirrors
 from autoresearch.models import Approval
-from autoresearch.notify import build_approval_notification
+from autoresearch.notify import build_approval_notification, notify_macos
+
+
+_DEFAULT_NOTIFY = object()
 
 
 def create_approval(
@@ -20,7 +23,7 @@ def create_approval(
     summary: str,
     command: str | None = None,
     reason: str | None = None,
-    notify: Callable[[str, str], bool] | None = None,
+    notify: Callable[[str, str], bool] | None | object = _DEFAULT_NOTIFY,
     project_name: str | None = None,
 ) -> Approval:
     approval = Approval(
@@ -37,8 +40,12 @@ def create_approval(
     )
     store.upsert_approval(approval)
     sync_approval_mirrors(store, project_id)
-    if notify and project_name:
-        notify(*build_approval_notification(project_name, summary))
+    if notify is _DEFAULT_NOTIFY:
+        notify = notify_macos
+    project = store.get_project(project_id)
+    notification_project_name = project_name or (project.name if project else None)
+    if notify and notification_project_name:
+        notify(*build_approval_notification(notification_project_name, summary))
     return approval
 
 

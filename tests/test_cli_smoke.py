@@ -1,9 +1,12 @@
 from pathlib import Path
+import subprocess
 
 import pytest
+import yaml
 
 from autoresearch.cli import build_parser
 from autoresearch.cli import main
+from autoresearch.remote import RemoteProfile
 
 
 def test_parser_has_init_project_command():
@@ -68,6 +71,7 @@ def test_approvals_cli_flow(tmp_path: Path, capsys):
         risk="high",
         action="install_dependency",
         summary="Install package",
+        notify=None,
     )
 
     assert main(["--db", str(db_path), "approvals", "list", "--project", str(project_dir)]) == 0
@@ -140,3 +144,60 @@ def test_remote_cli_reports_missing_config_cleanly(tmp_path: Path):
 
     with pytest.raises(SystemExit, match="remote.default"):
         main(["--db", str(db_path), "remote", "status", "--project", str(project_dir)])
+
+
+def test_remote_cli_accepts_profile_selector(tmp_path: Path, monkeypatch, capsys):
+    project_dir = tmp_path / "paper"
+    db_path = tmp_path / "control.sqlite"
+    assert main(["--db", str(db_path), "init-project", str(project_dir), "--name", "Paper"]) == 0
+    (project_dir / ".autoresearch" / "project.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "name": "Paper",
+                "remote": {
+                    "gpu": {
+                        "host": "gpu.server",
+                        "user": "lh",
+                        "port": 20962,
+                        "workdir": "/home/lh/project",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    calls = {}
+
+    def fake_run_read_only(profile: RemoteProfile, command: list[str]):
+        calls["profile"] = profile
+        calls["command"] = command
+        return subprocess.CompletedProcess(command, 0, stdout="ok\n", stderr="")
+
+    monkeypatch.setattr("autoresearch.cli.run_read_only", fake_run_read_only)
+
+    assert (
+        main(
+            [
+                "--db",
+                str(db_path),
+                "remote",
+                "status",
+                "--project",
+                str(project_dir),
+                "--profile",
+                "gpu",
+            ]
+        )
+        == 0
+    )
+
+    assert calls["profile"] == RemoteProfile(
+        host="gpu.server",
+        user="lh",
+        port=20962,
+        workdir="/home/lh/project",
+    )
+    assert calls["command"] == ["pwd"]
+    output = capsys.readouterr().out
+    assert "Initialized project Paper" in output
+    assert output.endswith("ok\n")

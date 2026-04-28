@@ -20,6 +20,7 @@ def test_project_task_approval_status_flow(tmp_path: Path):
         risk="high",
         action="run_remote_command",
         summary="Run remote experiment",
+        notify=None,
     )
 
     scheduler_tick(store)

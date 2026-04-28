@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 
 from autoresearch.db import Store
-from autoresearch.models import Project, Task
+from autoresearch.models import Monitor, Project, Task
 
 
 def test_store_initializes_schema(tmp_path: Path):
@@ -59,3 +59,30 @@ def test_status_update_helpers(tmp_path: Path):
 
     assert store.get_project(project.id).status == "paused"
     assert store.get_task(task.id).status == "cancelled"
+
+
+def test_update_monitor_status_preserves_last_seen_when_not_supplied(tmp_path: Path):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    project = Project(id="proj_1", name="Example", path="/tmp/example")
+    store.upsert_project(project)
+    store.upsert_monitor(
+        Monitor(
+            id="mon_1",
+            project_id=project.id,
+            task_id=None,
+            remote_profile="default",
+            check_command="tail -n 50 train.log",
+            interval_seconds=60,
+            failure_pattern=None,
+            success_pattern="DONE",
+            last_seen="previous output",
+            status="active",
+        )
+    )
+
+    store.update_monitor_status("mon_1", "succeeded")
+
+    monitor = store.get_monitor("mon_1")
+    assert monitor.status == "succeeded"
+    assert monitor.last_seen == "previous output"

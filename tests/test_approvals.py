@@ -27,6 +27,7 @@ def test_create_approval_defaults_to_pending(tmp_path: Path):
         summary="Start remote training",
         command="ssh server train",
         reason="Validate model",
+        notify=None,
     )
 
     assert approval.status == "pending"
@@ -37,7 +38,16 @@ def test_approve_and_reject_change_status(tmp_path: Path):
     store = Store(tmp_path / "control.sqlite")
     store.initialize()
     seed_project(store, tmp_path)
-    approval = create_approval(store, "proj_1", None, None, "high", "install_dependency", "Install package")
+    approval = create_approval(
+        store,
+        "proj_1",
+        None,
+        None,
+        "high",
+        "install_dependency",
+        "Install package",
+        notify=None,
+    )
 
     assert approve(store, approval.id).status == "approved"
     assert reject(store, approval.id, "Not needed").status == "rejected"
@@ -60,6 +70,7 @@ def test_approval_changes_sync_project_mirror(tmp_path: Path):
         risk="high",
         action="install_dependency",
         summary="Install package",
+        notify=None,
     )
 
     approvals_jsonl = project_dir / ".autoresearch" / "tasks" / "approvals.jsonl"
@@ -89,6 +100,29 @@ def test_create_approval_can_notify(tmp_path: Path):
         summary="Install package",
         notify=lambda title, message: calls.append((title, message)) or True,
         project_name="Example",
+    )
+
+    assert calls == [("AutoResearch: Example approval needed", "Install package")]
+
+
+def test_create_approval_notifies_by_default(tmp_path: Path, monkeypatch):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    seed_project(store, tmp_path)
+    calls = []
+    monkeypatch.setattr(
+        "autoresearch.approvals.notify_macos",
+        lambda title, message: calls.append((title, message)) or True,
+    )
+
+    create_approval(
+        store,
+        project_id="proj_1",
+        task_id=None,
+        agent_id="code_agent",
+        risk="high",
+        action="install_dependency",
+        summary="Install package",
     )
 
     assert calls == [("AutoResearch: Example approval needed", "Install package")]

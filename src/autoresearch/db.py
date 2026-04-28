@@ -355,6 +355,13 @@ class Store:
             return None
         return _monitor_from_row(row)
 
+    def update_monitor_status(self, monitor_id: str, status: str, last_seen: str | None = None) -> None:
+        with self.connect() as con:
+            con.execute(
+                "UPDATE monitors SET status = ?, last_seen = COALESCE(?, last_seen) WHERE id = ?",
+                (status, last_seen, monitor_id),
+            )
+
     def list_active_monitors(self) -> list[Monitor]:
         with self.connect() as con:
             rows = con.execute("SELECT * FROM monitors WHERE status = ? ORDER BY id", ("active",)).fetchall()

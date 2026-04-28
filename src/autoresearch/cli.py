@@ -64,8 +64,10 @@ def build_parser() -> argparse.ArgumentParser:
     remote_subparsers = remote.add_subparsers(dest="remote_command", required=True)
     remote_status = remote_subparsers.add_parser("status")
     remote_status.add_argument("--project", required=True)
+    remote_status.add_argument("--profile", default="default")
     remote_tail = remote_subparsers.add_parser("tail")
     remote_tail.add_argument("--project", required=True)
+    remote_tail.add_argument("--profile", default="default")
     remote_tail.add_argument("--log", required=True)
 
     subparsers.add_parser("tick")
@@ -149,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Stopped {args.agent_id}")
             return 0
     if args.command == "remote":
-        profile = _load_remote_profile(args.project)
+        profile = _load_remote_profile(args.project, args.profile)
         if args.remote_command == "status":
             result = run_read_only(profile, ["pwd"])
             print(result.stdout, end="")
@@ -208,9 +210,9 @@ def _mutate_approval(action):
         raise SystemExit(str(exc)) from exc
 
 
-def _load_remote_profile(project_path: str):
+def _load_remote_profile(project_path: str, profile_name: str = "default"):
     try:
-        return load_remote_profile(project_path)
+        return load_remote_profile(project_path, profile_name)
     except (FileNotFoundError, KeyError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
 
