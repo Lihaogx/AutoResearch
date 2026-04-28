@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from uuid import uuid4
 
 from autoresearch.db import Store
 from autoresearch.mirror import write_approval_mirrors
 from autoresearch.models import Approval
+from autoresearch.notify import build_approval_notification
 
 
 def create_approval(
@@ -18,6 +20,8 @@ def create_approval(
     summary: str,
     command: str | None = None,
     reason: str | None = None,
+    notify: Callable[[str, str], bool] | None = None,
+    project_name: str | None = None,
 ) -> Approval:
     approval = Approval(
         id=f"appr_{uuid4().hex[:12]}",
@@ -33,6 +37,8 @@ def create_approval(
     )
     store.upsert_approval(approval)
     sync_approval_mirrors(store, project_id)
+    if notify and project_name:
+        notify(*build_approval_notification(project_name, summary))
     return approval
 
 

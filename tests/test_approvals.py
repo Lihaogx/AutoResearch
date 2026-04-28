@@ -71,3 +71,24 @@ def test_approval_changes_sync_project_mirror(tmp_path: Path):
 
     assert approval.id not in approvals_jsonl.read_text(encoding="utf-8")
     assert not pending_md.exists()
+
+
+def test_create_approval_can_notify(tmp_path: Path):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    seed_project(store, tmp_path)
+    calls = []
+
+    create_approval(
+        store,
+        project_id="proj_1",
+        task_id=None,
+        agent_id="code_agent",
+        risk="high",
+        action="install_dependency",
+        summary="Install package",
+        notify=lambda title, message: calls.append((title, message)) or True,
+        project_name="Example",
+    )
+
+    assert calls == [("AutoResearch: Example approval needed", "Install package")]
