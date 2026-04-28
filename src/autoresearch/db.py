@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from autoresearch.models import Project
+from autoresearch.models import Approval, Project, Task
 
 
 SCHEMA = """
@@ -116,4 +116,87 @@ class Store:
             row = con.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
         if row is None:
             return None
-        return Project(id=row["id"], name=row["name"], path=row["path"], status=row["status"])
+        return _project_from_row(row)
+
+    def get_project_by_path(self, project_path: str | Path) -> Project | None:
+        path = str(Path(project_path).expanduser().resolve())
+        with self.connect() as con:
+            row = con.execute("SELECT * FROM projects WHERE path = ?", (path,)).fetchone()
+        if row is None:
+            return None
+        return _project_from_row(row)
+
+    def upsert_task(self, task: Task) -> None:
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO tasks (id, project_id, type, title, status)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  project_id=excluded.project_id,
+                  type=excluded.type,
+                  title=excluded.title,
+                  status=excluded.status,
+                  updated_at=CURRENT_TIMESTAMP
+                """,
+                (task.id, task.project_id, task.type, task.title, task.status),
+            )
+
+    def get_task(self, task_id: str) -> Task | None:
+        with self.connect() as con:
+            row = con.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        if row is None:
+            return None
+        return _task_from_row(row)
+
+    def list_tasks(self, project_id: str, statuses: tuple[str, ...] | None = None) -> list[Task]:
+        query = "SELECT * FROM tasks WHERE project_id = ?"
+        params: list[str] = [project_id]
+        if statuses:
+            placeholders = ", ".join("?" for _ in statuses)
+            query += f" AND status IN ({placeholders})"
+            params.extend(statuses)
+        query += " ORDER BY created_at, id"
+        with self.connect() as con:
+            rows = con.execute(query, params).fetchall()
+        return [_task_from_row(row) for row in rows]
+
+    def list_approvals(self, project_id: str, status: str | None = None) -> list[Approval]:
+        query = "SELECT * FROM approvals WHERE project_id = ?"
+        params = [project_id]
+        if status is not None:
+            query += " AND status = ?"
+            params.append(status)
+        query += " ORDER BY created_at, id"
+        with self.connect() as con:
+            rows = con.execute(query, params).fetchall()
+        return [_approval_from_row(row) for row in rows]
+
+
+def _project_from_row(row: sqlite3.Row) -> Project:
+    return Project(id=row["id"], name=row["name"], path=row["path"], status=row["status"])
+
+
+def _task_from_row(row: sqlite3.Row) -> Task:
+    return Task(
+        id=row["id"],
+        project_id=row["project_id"],
+        type=row["type"],
+        title=row["title"],
+        status=row["status"],
+    )
+
+
+def _approval_from_row(row: sqlite3.Row) -> Approval:
+    return Approval(
+        id=row["id"],
+        project_id=row["project_id"],
+        task_id=row["task_id"],
+        agent_id=row["agent_id"],
+        risk=row["risk"],
+        action=row["action"],
+        summary=row["summary"],
+        command=row["command"],
+        reason=row["reason"],
+        status=row["status"],
+    )
