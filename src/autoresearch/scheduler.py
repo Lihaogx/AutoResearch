@@ -36,6 +36,10 @@ def _handle_project_inbox(store: Store, project_id: str, inbox_path: Path) -> No
         elif command["type"] == "resume_project":
             store.update_project_status(project_id, "active")
         elif command["type"] == "stop_task":
-            store.update_task_status(command["id"], "cancelled")
+            task = store.get_task(command["id"])
+            if task and task.project_id == project_id:
+                store.update_task_status(command["id"], "cancelled")
         elif command["type"] == "stop_agent":
-            store.update_agent_status(command["id"], "stopped")
+            agent = store.get_agent(command["id"])
+            if agent and agent.project_id == project_id:
+                store.update_agent_status(command["id"], "stopped")
