@@ -172,6 +172,48 @@ class Store:
             rows = con.execute(query, params).fetchall()
         return [_approval_from_row(row) for row in rows]
 
+    def upsert_approval(self, approval: Approval) -> None:
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO approvals (
+                  id, project_id, task_id, agent_id, risk, action, summary,
+                  command, reason, status
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  project_id=excluded.project_id,
+                  task_id=excluded.task_id,
+                  agent_id=excluded.agent_id,
+                  risk=excluded.risk,
+                  action=excluded.action,
+                  summary=excluded.summary,
+                  command=excluded.command,
+                  reason=excluded.reason,
+                  status=excluded.status,
+                  updated_at=CURRENT_TIMESTAMP
+                """,
+                (
+                    approval.id,
+                    approval.project_id,
+                    approval.task_id,
+                    approval.agent_id,
+                    approval.risk,
+                    approval.action,
+                    approval.summary,
+                    approval.command,
+                    approval.reason,
+                    approval.status,
+                ),
+            )
+
+    def get_approval(self, approval_id: str) -> Approval | None:
+        with self.connect() as con:
+            row = con.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
+        if row is None:
+            return None
+        return _approval_from_row(row)
+
 
 def _project_from_row(row: sqlite3.Row) -> Project:
     return Project(id=row["id"], name=row["name"], path=row["path"], status=row["status"])

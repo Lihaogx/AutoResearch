@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from autoresearch.approvals import approve, reject
 from autoresearch.db import Store
 from autoresearch.mirror import render_project_status
 from autoresearch.models import Project
@@ -35,6 +36,18 @@ def build_parser() -> argparse.ArgumentParser:
     task_list = task_subparsers.add_parser("list")
     task_list.add_argument("--project", required=True)
 
+    approvals = subparsers.add_parser("approvals")
+    approvals_subparsers = approvals.add_subparsers(dest="approvals_command", required=True)
+    approvals_list = approvals_subparsers.add_parser("list")
+    approvals_list.add_argument("--project", required=True)
+    approvals_show = approvals_subparsers.add_parser("show")
+    approvals_show.add_argument("approval_id")
+    approvals_approve = approvals_subparsers.add_parser("approve")
+    approvals_approve.add_argument("approval_id")
+    approvals_reject = approvals_subparsers.add_parser("reject")
+    approvals_reject.add_argument("approval_id")
+    approvals_reject.add_argument("--reason", required=True)
+
     return parser
 
 
@@ -66,6 +79,32 @@ def main(argv: list[str] | None = None) -> int:
             for task in store.list_tasks(project.id):
                 print(f"{task.id}\t{task.status}\t{task.type}\t{task.title}")
             return 0
+    if args.command == "approvals":
+        if args.approvals_command == "list":
+            project = _require_project(store, args.project)
+            for approval in store.list_approvals(project.id):
+                print(f"{approval.id}\t{approval.status}\t{approval.risk}\t{approval.action}\t{approval.summary}")
+            return 0
+        if args.approvals_command == "show":
+            approval = _require_approval(store, args.approval_id)
+            print(f"ID: {approval.id}")
+            print(f"Status: {approval.status}")
+            print(f"Risk: {approval.risk}")
+            print(f"Action: {approval.action}")
+            print(f"Summary: {approval.summary}")
+            if approval.command:
+                print(f"Command: {approval.command}")
+            if approval.reason:
+                print(f"Reason: {approval.reason}")
+            return 0
+        if args.approvals_command == "approve":
+            approval = approve(store, args.approval_id)
+            print(f"Approved {approval.id}")
+            return 0
+        if args.approvals_command == "reject":
+            approval = reject(store, args.approval_id, args.reason)
+            print(f"Rejected {approval.id}")
+            return 0
     return 0
 
 
@@ -74,6 +113,13 @@ def _require_project(store: Store, project_path: str) -> Project:
     if project is None:
         raise SystemExit(f"Unknown project: {project_path}")
     return project
+
+
+def _require_approval(store: Store, approval_id: str):
+    approval = store.get_approval(approval_id)
+    if approval is None:
+        raise SystemExit(f"Unknown approval: {approval_id}")
+    return approval
 
 
 if __name__ == "__main__":

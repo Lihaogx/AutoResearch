@@ -1,0 +1,44 @@
+from pathlib import Path
+
+from autoresearch.approvals import approve, create_approval, reject
+from autoresearch.db import Store
+from autoresearch.models import Project, Task
+
+
+def seed_project(store: Store, tmp_path: Path) -> Project:
+    project = Project(id="proj_1", name="Example", path=str(tmp_path / "p"))
+    store.upsert_project(project)
+    return project
+
+
+def test_create_approval_defaults_to_pending(tmp_path: Path):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    seed_project(store, tmp_path)
+    store.upsert_task(Task(id="task_1", project_id="proj_1", type="experiment", title="Train"))
+
+    approval = create_approval(
+        store,
+        project_id="proj_1",
+        task_id="task_1",
+        agent_id="code_agent",
+        risk="high",
+        action="run_remote_command",
+        summary="Start remote training",
+        command="ssh server train",
+        reason="Validate model",
+    )
+
+    assert approval.status == "pending"
+    assert store.get_approval(approval.id) == approval
+
+
+def test_approve_and_reject_change_status(tmp_path: Path):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    seed_project(store, tmp_path)
+    approval = create_approval(store, "proj_1", None, None, "high", "install_dependency", "Install package")
+
+    assert approve(store, approval.id).status == "approved"
+    assert reject(store, approval.id, "Not needed").status == "rejected"
+    assert store.get_approval(approval.id).reason == "Not needed"

@@ -50,3 +50,46 @@ def test_task_create_and_status_flow(tmp_path: Path, capsys):
     assert "Created task task_" in output
     assert "Fix parser" in output
     assert "\tnew\tcoding\tFix parser" in output
+
+
+def test_approvals_cli_flow(tmp_path: Path, capsys):
+    from autoresearch.approvals import create_approval
+    from autoresearch.db import Store
+
+    project_dir = tmp_path / "paper"
+    db_path = tmp_path / "control.sqlite"
+    assert main(["--db", str(db_path), "init-project", str(project_dir), "--name", "Paper"]) == 0
+    store = Store(db_path)
+    approval = create_approval(
+        store,
+        project_id=store.get_project_by_path(project_dir).id,
+        task_id=None,
+        agent_id="code_agent",
+        risk="high",
+        action="install_dependency",
+        summary="Install package",
+    )
+
+    assert main(["--db", str(db_path), "approvals", "list", "--project", str(project_dir)]) == 0
+    assert main(["--db", str(db_path), "approvals", "show", approval.id]) == 0
+    assert main(["--db", str(db_path), "approvals", "approve", approval.id]) == 0
+    assert (
+        main(
+            [
+                "--db",
+                str(db_path),
+                "approvals",
+                "reject",
+                approval.id,
+                "--reason",
+                "Not needed",
+            ]
+        )
+        == 0
+    )
+
+    output = capsys.readouterr().out
+    assert approval.id in output
+    assert "Install package" in output
+    assert "Approved" in output
+    assert "Rejected" in output
