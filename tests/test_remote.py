@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from autoresearch.remote import RemoteProfile, build_ssh_command, load_remote_profile
+from autoresearch.remote import RemoteProfile, build_remote_tail_command, build_ssh_command, load_remote_profile
 
 
 def test_build_ssh_command_uses_profile():
@@ -12,6 +12,10 @@ def test_build_ssh_command_uses_profile():
     command = build_ssh_command(profile, ["pwd"])
 
     assert command == ["ssh", "-p", "20962", "lh@server", "cd /home/lh/project && pwd"]
+
+
+def test_build_remote_tail_command_terminates_options():
+    assert build_remote_tail_command("-f") == ["tail", "-n", "80", "--", "-f"]
 
 
 def test_load_remote_profile_reads_project_yaml(tmp_path: Path):

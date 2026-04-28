@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from autoresearch.approvals import approve, reject
@@ -8,7 +9,7 @@ from autoresearch.db import Store
 from autoresearch.mirror import render_project_status
 from autoresearch.models import Project
 from autoresearch.project import init_project
-from autoresearch.remote import load_remote_profile, run_read_only
+from autoresearch.remote import build_remote_tail_command, load_remote_profile, run_read_only
 from autoresearch.tasks import create_task
 
 
@@ -148,13 +149,13 @@ def main(argv: list[str] | None = None) -> int:
             result = run_read_only(profile, ["pwd"])
             print(result.stdout, end="")
             if result.stderr:
-                print(result.stderr, end="")
+                print(result.stderr, end="", file=sys.stderr)
             return result.returncode
         if args.remote_command == "tail":
-            result = run_read_only(profile, ["tail", "-n", "80", args.log])
+            result = run_read_only(profile, build_remote_tail_command(args.log))
             print(result.stdout, end="")
             if result.stderr:
-                print(result.stderr, end="")
+                print(result.stderr, end="", file=sys.stderr)
             return result.returncode
     return 0
 

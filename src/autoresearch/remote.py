@@ -37,6 +37,10 @@ def run_read_only(
     )
 
 
+def build_remote_tail_command(log_path: str) -> list[str]:
+    return ["tail", "-n", "80", "--", log_path]
+
+
 def load_remote_profile(project_path: str | Path, profile_name: str = "default") -> RemoteProfile:
     project_dir = Path(project_path).expanduser().resolve()
     config_path = project_dir / ".autoresearch" / "project.yaml"
