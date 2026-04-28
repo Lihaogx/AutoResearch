@@ -40,3 +40,17 @@ class Approval:
     status: str = "pending"
     command: str | None = None
     reason: str | None = None
+
+
+@dataclass(frozen=True)
+class Monitor:
+    id: str
+    project_id: str
+    task_id: str | None
+    remote_profile: str | None
+    check_command: str
+    interval_seconds: int
+    failure_pattern: str | None = None
+    success_pattern: str | None = None
+    last_seen: str | None = None
+    status: str = "active"

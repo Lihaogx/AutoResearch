@@ -4,7 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from autoresearch.models import Agent, Approval, Project, Task
+from autoresearch.models import Agent, Approval, Monitor, Project, Task
 
 
 SCHEMA = """
@@ -308,6 +308,53 @@ class Store:
                 )
         return None
 
+    def upsert_monitor(self, monitor: Monitor) -> None:
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO monitors (
+                  id, project_id, task_id, remote_profile, check_command,
+                  interval_seconds, failure_pattern, success_pattern,
+                  last_seen, status
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  project_id=excluded.project_id,
+                  task_id=excluded.task_id,
+                  remote_profile=excluded.remote_profile,
+                  check_command=excluded.check_command,
+                  interval_seconds=excluded.interval_seconds,
+                  failure_pattern=excluded.failure_pattern,
+                  success_pattern=excluded.success_pattern,
+                  last_seen=excluded.last_seen,
+                  status=excluded.status
+                """,
+                (
+                    monitor.id,
+                    monitor.project_id,
+                    monitor.task_id,
+                    monitor.remote_profile,
+                    monitor.check_command,
+                    monitor.interval_seconds,
+                    monitor.failure_pattern,
+                    monitor.success_pattern,
+                    monitor.last_seen,
+                    monitor.status,
+                ),
+            )
+
+    def get_monitor(self, monitor_id: str) -> Monitor | None:
+        with self.connect() as con:
+            row = con.execute("SELECT * FROM monitors WHERE id = ?", (monitor_id,)).fetchone()
+        if row is None:
+            return None
+        return _monitor_from_row(row)
+
+    def list_active_monitors(self) -> list[Monitor]:
+        with self.connect() as con:
+            rows = con.execute("SELECT * FROM monitors WHERE status = ? ORDER BY id", ("active",)).fetchall()
+        return [_monitor_from_row(row) for row in rows]
+
 
 def _project_from_row(row: sqlite3.Row) -> Project:
     return Project(id=row["id"], name=row["name"], path=row["path"], status=row["status"])
@@ -344,6 +391,21 @@ def _agent_from_row(row: sqlite3.Row) -> Agent:
         runner=row["runner"],
         status=row["status"],
         project_id=row["project_id"],
+    )
+
+
+def _monitor_from_row(row: sqlite3.Row) -> Monitor:
+    return Monitor(
+        id=row["id"],
+        project_id=row["project_id"],
+        task_id=row["task_id"],
+        remote_profile=row["remote_profile"],
+        check_command=row["check_command"],
+        interval_seconds=row["interval_seconds"],
+        failure_pattern=row["failure_pattern"],
+        success_pattern=row["success_pattern"],
+        last_seen=row["last_seen"],
+        status=row["status"],
     )
 
 
