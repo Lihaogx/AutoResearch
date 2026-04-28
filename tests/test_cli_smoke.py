@@ -131,3 +131,12 @@ def test_agent_cli_list_send_and_stop(tmp_path: Path, capsys):
     inbox = project_dir / ".autoresearch" / "agents" / "code_agent" / "inbox.md"
     assert "Please inspect" in inbox.read_text(encoding="utf-8")
     assert store.get_agent("code_agent").status == "stopped"
+
+
+def test_remote_cli_reports_missing_config_cleanly(tmp_path: Path):
+    project_dir = tmp_path / "paper"
+    db_path = tmp_path / "control.sqlite"
+    assert main(["--db", str(db_path), "init-project", str(project_dir), "--name", "Paper"]) == 0
+
+    with pytest.raises(SystemExit, match="remote.default"):
+        main(["--db", str(db_path), "remote", "status", "--project", str(project_dir)])

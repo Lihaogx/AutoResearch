@@ -8,6 +8,7 @@ from autoresearch.db import Store
 from autoresearch.mirror import render_project_status
 from autoresearch.models import Project
 from autoresearch.project import init_project
+from autoresearch.remote import load_remote_profile, run_read_only
 from autoresearch.tasks import create_task
 
 
@@ -56,6 +57,14 @@ def build_parser() -> argparse.ArgumentParser:
     agent_send.add_argument("--message", required=True)
     agent_stop = agent_subparsers.add_parser("stop")
     agent_stop.add_argument("agent_id")
+
+    remote = subparsers.add_parser("remote")
+    remote_subparsers = remote.add_subparsers(dest="remote_command", required=True)
+    remote_status = remote_subparsers.add_parser("status")
+    remote_status.add_argument("--project", required=True)
+    remote_tail = remote_subparsers.add_parser("tail")
+    remote_tail.add_argument("--project", required=True)
+    remote_tail.add_argument("--log", required=True)
 
     return parser
 
@@ -133,6 +142,20 @@ def main(argv: list[str] | None = None) -> int:
             store.update_agent_status(args.agent_id, "stopped")
             print(f"Stopped {args.agent_id}")
             return 0
+    if args.command == "remote":
+        profile = _load_remote_profile(args.project)
+        if args.remote_command == "status":
+            result = run_read_only(profile, ["pwd"])
+            print(result.stdout, end="")
+            if result.stderr:
+                print(result.stderr, end="")
+            return result.returncode
+        if args.remote_command == "tail":
+            result = run_read_only(profile, ["tail", "-n", "80", args.log])
+            print(result.stdout, end="")
+            if result.stderr:
+                print(result.stderr, end="")
+            return result.returncode
     return 0
 
 
@@ -170,6 +193,13 @@ def _mutate_approval(action):
     try:
         return action()
     except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
+def _load_remote_profile(project_path: str):
+    try:
+        return load_remote_profile(project_path)
+    except (FileNotFoundError, KeyError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
 
 
