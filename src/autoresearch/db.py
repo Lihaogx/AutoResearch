@@ -129,6 +129,11 @@ class Store:
             return None
         return _project_from_row(row)
 
+    def list_projects(self) -> list[Project]:
+        with self.connect() as con:
+            rows = con.execute("SELECT * FROM projects ORDER BY name, id").fetchall()
+        return [_project_from_row(row) for row in rows]
+
     def upsert_task(self, task: Task) -> None:
         with self.connect() as con:
             con.execute(

@@ -10,6 +10,7 @@ from autoresearch.mirror import render_project_status
 from autoresearch.models import Project
 from autoresearch.project import init_project
 from autoresearch.remote import build_remote_tail_command, load_remote_profile, run_read_only
+from autoresearch.scheduler import scheduler_loop, scheduler_tick
 from autoresearch.tasks import create_task
 
 
@@ -66,6 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
     remote_tail = remote_subparsers.add_parser("tail")
     remote_tail.add_argument("--project", required=True)
     remote_tail.add_argument("--log", required=True)
+
+    subparsers.add_parser("tick")
+    start = subparsers.add_parser("start")
+    start.add_argument("--interval", type=int, default=60)
 
     return parser
 
@@ -157,6 +162,12 @@ def main(argv: list[str] | None = None) -> int:
             if result.stderr:
                 print(result.stderr, end="", file=sys.stderr)
             return result.returncode
+    if args.command == "tick":
+        scheduler_tick(store)
+        return 0
+    if args.command == "start":
+        scheduler_loop(store, args.interval)
+        return 0
     return 0
 
 
