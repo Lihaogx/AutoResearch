@@ -7,10 +7,15 @@ Local control plane for long-running research agents.
 ```bash
 python -m pip install -e ".[dev]"
 autoresearch init-project /path/to/project --name NAME
+autoresearch agent register echo_agent --runner echo --capability summary --project /path/to/project
 autoresearch task create --project /path/to/project --type summary --title "Summarize current status"
 autoresearch tick
 autoresearch status --project /path/to/project
 ```
+
+The built-in `echo` runner is a safe dry-run adapter. It does not call an external agent; it records a deterministic result from the task id, task type, task title, and agent id so scheduler wiring can be tested locally.
+
+On each scheduler tick, AutoResearch assigns matching `new` tasks to idle agents and immediately executes that first runner loop. `echo` tasks complete as `succeeded`; `codex`, `claude`, and `api` agents are marked `blocked` until their adapters are configured.
 
 For continuous local supervision:
 

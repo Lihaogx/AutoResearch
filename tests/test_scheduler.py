@@ -26,7 +26,76 @@ def test_scheduler_tick_writes_status(tmp_path: Path):
     assert "task_1" in (mirror / "tasks" / "open.jsonl").read_text(encoding="utf-8")
 
 
-def test_scheduler_tick_assigns_new_task_to_idle_agent(tmp_path: Path):
+def test_scheduler_tick_runs_echo_agent_to_success(tmp_path: Path):
+    project_dir = tmp_path / "paper"
+    (project_dir / ".autoresearch").mkdir(parents=True)
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    store.upsert_project(Project(id="proj_1", name="Paper", path=str(project_dir)))
+    store.upsert_task(Task(id="task_1", project_id="proj_1", type="summary", title="Summarize status"))
+    store.upsert_agent(Agent(id="agent_1", runner="echo", status="idle", project_id="proj_1"), ["summary"])
+
+    scheduler_tick(store)
+
+    assert store.get_task("task_1").status == "succeeded"
+    assert store.get_agent("agent_1").status == "idle"
+    assert "task_1" in (project_dir / ".autoresearch" / "agents" / "agent_1" / "outbox.md").read_text(
+        encoding="utf-8"
+    )
+    assert "agent_1 succeeded" in (
+        project_dir / ".autoresearch" / "memory" / "working_summary.md"
+    ).read_text(encoding="utf-8")
+    events = store.list_events(project_id="proj_1")
+    assert [event["type"] for event in events] == ["task.assigned", "runner.started", "runner.succeeded"]
+    assert events[0]["payload"] == {"runner": "echo"}
+    assert events[2]["payload"]["status"] == "succeeded"
+    state = project_dir / ".autoresearch" / "agents" / "agent_1" / "state.md"
+    assert "- Status: idle" in state.read_text(encoding="utf-8")
+    log = project_dir / ".autoresearch" / "agents" / "agent_1" / "log.jsonl"
+    assert "task.assigned" in log.read_text(encoding="utf-8")
+    assert "runner.succeeded" in log.read_text(encoding="utf-8")
+
+
+def test_scheduler_tick_executes_one_assignment_per_tick(tmp_path: Path):
+    project_dir = tmp_path / "paper"
+    (project_dir / ".autoresearch").mkdir(parents=True)
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    store.upsert_project(Project(id="proj_1", name="Paper", path=str(project_dir)))
+    store.upsert_task(Task(id="task_1", project_id="proj_1", type="summary", title="First"))
+    store.upsert_task(Task(id="task_2", project_id="proj_1", type="summary", title="Second"))
+    store.upsert_agent(Agent(id="agent_1", runner="echo", status="idle", project_id="proj_1"), ["summary"])
+    store.upsert_agent(Agent(id="agent_2", runner="echo", status="idle", project_id="proj_1"), ["summary"])
+
+    scheduler_tick(store)
+
+    statuses = {task.id: task.status for task in store.list_tasks("proj_1")}
+    assert list(statuses.values()).count("succeeded") == 1
+    assert list(statuses.values()).count("new") == 1
+
+
+def test_scheduler_tick_executes_one_assignment_per_tick_across_projects(tmp_path: Path):
+    project_a = tmp_path / "a"
+    project_b = tmp_path / "b"
+    (project_a / ".autoresearch").mkdir(parents=True)
+    (project_b / ".autoresearch").mkdir(parents=True)
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    store.upsert_project(Project(id="proj_a", name="A", path=str(project_a)))
+    store.upsert_project(Project(id="proj_b", name="B", path=str(project_b)))
+    store.upsert_task(Task(id="task_a", project_id="proj_a", type="summary", title="A"))
+    store.upsert_task(Task(id="task_b", project_id="proj_b", type="summary", title="B"))
+    store.upsert_agent(Agent(id="agent_a", runner="echo", status="idle", project_id="proj_a"), ["summary"])
+    store.upsert_agent(Agent(id="agent_b", runner="echo", status="idle", project_id="proj_b"), ["summary"])
+
+    scheduler_tick(store)
+
+    statuses = [store.get_task("task_a").status, store.get_task("task_b").status]
+    assert statuses.count("succeeded") == 1
+    assert statuses.count("new") == 1
+
+
+def test_scheduler_tick_blocks_unconfigured_adapter_agent(tmp_path: Path):
     project_dir = tmp_path / "paper"
     (project_dir / ".autoresearch").mkdir(parents=True)
     store = Store(tmp_path / "control.sqlite")
@@ -37,8 +106,12 @@ def test_scheduler_tick_assigns_new_task_to_idle_agent(tmp_path: Path):
 
     scheduler_tick(store)
 
-    assert store.get_task("task_1").status == "running"
-    assert store.get_agent("agent_1").status == "running"
+    assert store.get_task("task_1").status == "blocked"
+    assert store.get_agent("agent_1").status == "idle"
+    outbox = project_dir / ".autoresearch" / "agents" / "agent_1" / "outbox.md"
+    assert "codex adapter is not configured yet" in outbox.read_text(encoding="utf-8")
+    events = store.list_events(project_id="proj_1")
+    assert [event["type"] for event in events] == ["task.assigned", "runner.started", "runner.blocked"]
 
 
 def test_scheduler_tick_handles_project_inbox_control_commands(tmp_path: Path):
@@ -61,6 +134,12 @@ def test_scheduler_tick_handles_project_inbox_control_commands(tmp_path: Path):
     assert store.get_project("proj_1").status == "active"
     assert store.get_task("task_1").status == "cancelled"
     assert store.get_agent("agent_1").status == "stopped"
+    assert [event["type"] for event in store.list_events("proj_1")] == [
+        "control.stop_task",
+        "control.stop_agent",
+        "control.pause_project",
+        "control.resume_project",
+    ]
     done_jsonl = project_dir / ".autoresearch" / "tasks" / "done.jsonl"
     assert "task_1" in done_jsonl.read_text(encoding="utf-8")
 

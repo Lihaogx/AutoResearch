@@ -137,6 +137,78 @@ def test_agent_cli_list_send_and_stop(tmp_path: Path, capsys):
     assert store.get_agent("code_agent").status == "stopped"
 
 
+def test_agent_register_cli_requires_capability():
+    parser = build_parser()
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(["agent", "register", "agent_1", "--runner", "echo"])
+
+
+def test_agent_register_cli_registers_project_scoped_agent(tmp_path: Path, capsys):
+    from autoresearch.db import Store
+
+    project_dir = tmp_path / "paper"
+    db_path = tmp_path / "control.sqlite"
+    assert main(["--db", str(db_path), "init-project", str(project_dir), "--name", "Paper"]) == 0
+
+    assert (
+        main(
+            [
+                "--db",
+                str(db_path),
+                "agent",
+                "register",
+                "echo_agent",
+                "--runner",
+                "echo",
+                "--capability",
+                "summary",
+                "--capability",
+                "coding",
+                "--project",
+                str(project_dir),
+            ]
+        )
+        == 0
+    )
+
+    store = Store(db_path)
+    project = store.get_project_by_path(project_dir)
+    agent = store.get_agent("echo_agent")
+    assert agent.runner == "echo"
+    assert agent.status == "idle"
+    assert agent.project_id == project.id
+    assert store.find_idle_agent(project.id, "coding").id == "echo_agent"
+    assert "Registered agent echo_agent" in capsys.readouterr().out
+
+
+def test_agent_register_cli_registers_global_agent(tmp_path: Path):
+    from autoresearch.db import Store
+
+    db_path = tmp_path / "control.sqlite"
+
+    assert (
+        main(
+            [
+                "--db",
+                str(db_path),
+                "agent",
+                "register",
+                "global_echo",
+                "--runner",
+                "echo",
+                "--capability",
+                "summary",
+            ]
+        )
+        == 0
+    )
+
+    store = Store(db_path)
+    agent = store.get_agent("global_echo")
+    assert agent.project_id is None
+
+
 def test_remote_cli_reports_missing_config_cleanly(tmp_path: Path):
     project_dir = tmp_path / "paper"
     db_path = tmp_path / "control.sqlite"

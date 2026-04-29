@@ -86,3 +86,47 @@ def test_update_monitor_status_preserves_last_seen_when_not_supplied(tmp_path: P
     monitor = store.get_monitor("mon_1")
     assert monitor.status == "succeeded"
     assert monitor.last_seen == "previous output"
+
+
+def test_record_event_and_list_events_decode_payload(tmp_path: Path):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    project = Project(id="proj_1", name="Example", path="/tmp/example")
+    store.upsert_project(project)
+    task = Task(id="task_1", project_id=project.id, type="summary", title="Summarize")
+    store.upsert_task(task)
+
+    store.record_event(
+        project_id=project.id,
+        task_id=task.id,
+        agent_id="agent_1",
+        event_type="runner.succeeded",
+        payload={"summary": "done", "count": 1},
+    )
+
+    assert store.list_events() == [
+        {
+            "id": 1,
+            "project_id": "proj_1",
+            "task_id": "task_1",
+            "agent_id": "agent_1",
+            "type": "runner.succeeded",
+            "payload": {"summary": "done", "count": 1},
+            "created_at": store.list_events()[0]["created_at"],
+        }
+    ]
+
+
+def test_list_events_filters_by_project_and_limits_in_id_order(tmp_path: Path):
+    store = Store(tmp_path / "control.sqlite")
+    store.initialize()
+    store.upsert_project(Project(id="proj_1", name="One", path="/tmp/one"))
+    store.upsert_project(Project(id="proj_2", name="Two", path="/tmp/two"))
+
+    store.record_event("proj_1", None, None, "first", {"n": 1})
+    store.record_event("proj_2", None, None, "second", {"n": 2})
+    store.record_event("proj_1", None, None, "third", {"n": 3})
+
+    events = store.list_events(project_id="proj_1", limit=1)
+
+    assert [event["type"] for event in events] == ["first"]

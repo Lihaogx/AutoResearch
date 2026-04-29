@@ -4,6 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from autoresearch.agents import register_agent
 from autoresearch.approvals import approve, reject
 from autoresearch.db import Store
 from autoresearch.mirror import render_project_status
@@ -53,6 +54,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     agent = subparsers.add_parser("agent")
     agent_subparsers = agent.add_subparsers(dest="agent_command", required=True)
+    agent_register = agent_subparsers.add_parser("register")
+    agent_register.add_argument("agent_id")
+    agent_register.add_argument("--runner", required=True)
+    agent_register.add_argument("--capability", action="append", required=True)
+    agent_register.add_argument("--project")
     agent_subparsers.add_parser("list")
     agent_send = agent_subparsers.add_parser("send")
     agent_send.add_argument("agent_id")
@@ -132,6 +138,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Rejected {approval.id}")
             return 0
     if args.command == "agent":
+        if args.agent_command == "register":
+            project_id = None
+            if args.project:
+                project_id = _require_project(store, args.project).id
+            agent = register_agent(store, args.agent_id, args.runner, args.capability, project_id=project_id)
+            print(f"Registered agent {agent.id}")
+            return 0
         if args.agent_command == "list":
             for agent in store.list_agents():
                 print(f"{agent.id}\t{agent.status}\t{agent.runner}\t{agent.project_id or ''}")

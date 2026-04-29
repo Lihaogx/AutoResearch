@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from autoresearch.models import Approval, Project, Task
+from autoresearch.models import Agent, Approval, Project, Task
+from autoresearch.runners import RunnerResult
 
 
 def render_project_status(project: Project, tasks: list[Task], approvals: list[Approval]) -> str:
@@ -59,6 +60,54 @@ def write_task_mirrors(project: Project, tasks: list[Task]) -> None:
     done_tasks = [task for task in tasks if task.status in {"succeeded", "failed", "cancelled"}]
     write_jsonl(root / "open.jsonl", [_task_to_dict(task) for task in open_tasks])
     write_jsonl(root / "done.jsonl", [_task_to_dict(task) for task in done_tasks])
+
+
+def write_agent_state(project: Project, agent: Agent, task: Task | None = None) -> None:
+    root = Path(project.path) / ".autoresearch" / "agents" / agent.id
+    root.mkdir(parents=True, exist_ok=True)
+    current_task = task.id if task is not None else "none"
+    lines = [
+        f"# Agent {agent.id}",
+        "",
+        f"- Runner: {agent.runner}",
+        f"- Status: {agent.status}",
+        f"- Project: {agent.project_id or 'global'}",
+        f"- Current task: {current_task}",
+        "",
+    ]
+    (root / "state.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def append_agent_outbox(project: Project, agent: Agent, task: Task, result: RunnerResult) -> None:
+    root = Path(project.path) / ".autoresearch" / "agents" / agent.id
+    root.mkdir(parents=True, exist_ok=True)
+    excerpt = result.output[:500]
+    with (root / "outbox.md").open("a", encoding="utf-8") as handle:
+        handle.write(
+            "\n".join(
+                [
+                    f"## Task {task.id}",
+                    "",
+                    f"- Status: {result.status}",
+                    f"- Summary: {result.summary}",
+                    "",
+                    "### Output Excerpt",
+                    "",
+                    "```text",
+                    excerpt,
+                    "```",
+                    "",
+                ]
+            )
+        )
+
+
+def append_agent_log(project: Project, agent: Agent, event_type: str, payload: dict) -> None:
+    root = Path(project.path) / ".autoresearch" / "agents" / agent.id
+    root.mkdir(parents=True, exist_ok=True)
+    row = {"event_type": event_type, "payload": payload}
+    with (root / "log.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def _task_to_dict(task: Task) -> dict[str, str]:

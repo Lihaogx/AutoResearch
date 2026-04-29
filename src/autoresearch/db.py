@@ -164,6 +164,54 @@ class Store:
                 (status, task_id),
             )
 
+    def record_event(
+        self,
+        project_id: str | None,
+        task_id: str | None,
+        agent_id: str | None,
+        event_type: str,
+        payload: dict,
+    ) -> None:
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO events (project_id, task_id, agent_id, type, payload)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    project_id,
+                    task_id,
+                    agent_id,
+                    event_type,
+                    json.dumps(payload, ensure_ascii=False),
+                ),
+            )
+
+    def list_events(self, project_id: str | None = None, limit: int | None = None) -> list[dict]:
+        query = "SELECT * FROM events"
+        params: list[str | int] = []
+        if project_id is not None:
+            query += " WHERE project_id = ?"
+            params.append(project_id)
+        query += " ORDER BY id"
+        if limit is not None:
+            query += " LIMIT ?"
+            params.append(limit)
+        with self.connect() as con:
+            rows = con.execute(query, params).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "project_id": row["project_id"],
+                "task_id": row["task_id"],
+                "agent_id": row["agent_id"],
+                "type": row["type"],
+                "payload": json.loads(row["payload"]),
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
     def list_tasks(self, project_id: str, statuses: tuple[str, ...] | None = None) -> list[Task]:
         query = "SELECT * FROM tasks WHERE project_id = ?"
         params: list[str] = [project_id]
